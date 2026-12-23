@@ -9,6 +9,7 @@
  *      実行するユーザー：自分 ／ アクセスできるユーザー：全員 → デプロイ → アクセスを承認
  *   5. 出てきた「ウェブアプリの URL」をアプリに貼る
  *
+ * 月のタブ（「2026.12」など）は読むだけで、書き込まない。
  * データは、このスプレッドシートの隠しシート「_kakeibo_app」に入る。
  * 「@OnlyCurrentDoc」で、このスプレッドシート以外にはさわれない権限にしている。
  *
@@ -34,7 +35,7 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.callback) {
     if (!/^[A-Za-z0-9_]{1,64}$/.test(p.callback)) return out_({ ok: false, error: 'bad' });
-    const res = p.action ? handle_({ action: p.action, key: p.key }) : { ok: true, app: 'kakeibo' };
+    const res = p.action ? handle_({ action: p.action, key: p.key, month: p.month }) : { ok: true, app: 'kakeibo' };
     return ContentService.createTextOutput(p.callback + '(' + JSON.stringify(res) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return out_({ ok: true, app: 'kakeibo' });
@@ -43,6 +44,7 @@ function doGet(e) {
 function handle_(req) {
   if (!KEY || KEY === 'ここに合言葉' || req.key !== KEY) return { ok: false, error: 'key' };
   if (req.action === 'get') return { ok: true, doc: read_() };
+  if (req.action === 'month') return month_(req.month);
   if (req.action === 'put') {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
@@ -58,6 +60,18 @@ function handle_(req) {
     }
   }
   return { ok: false, error: 'action' };
+}
+
+// 家計シートの月タブ（「2026.12」など）の値を返す。読むだけで、書き込まない
+function month_(mk) {
+  const m = String(mk || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return { ok: false, error: 'bad' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(m[1] + '.' + m[2]) || ss.getSheetByName(m[1] + '.' + Number(m[2]));
+  if (!sh) return { ok: false, error: 'nosheet' };
+  const rows = Math.min(60, sh.getLastRow()), cols = Math.min(21, sh.getLastColumn());
+  if (!rows || !cols) return { ok: false, error: 'nosheet' };
+  return { ok: true, title: sh.getRange('B1').getDisplayValue(), values: sh.getRange(1, 1, rows, cols).getValues() };
 }
 
 function sheet_() {
